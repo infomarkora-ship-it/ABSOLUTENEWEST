@@ -1,0 +1,310 @@
+════════════════════════════════════════════════════════════════════
+ MAISON ONE v6.5.0 + MAISON SETTER v7.3.0 — HOW TO UPDATE
+ (plain steps, no coding needed)
+════════════════════════════════════════════════════════════════════
+
+WHAT'S IN THIS UPDATE (SERVER ONLY — the extension does NOT change)
+  1. THE WINDOW IS GONE. The InstantDM pages are no longer a website
+     inside a website: no iframe, no second scrollbar, no top tabs.
+     They are real Maison One pages now — same font, colours, buttons,
+     tables, spacing, forms and light/dark mode as the rest of Maison.
+  2. LEFT MENU: "InstantDM" is a dropdown that opens and closes:
+     Follow-ups, Inbox, Pipeline, Campaigns, Comments, Analytics,
+     AI Studio, Ask AI, Settings, Safety Log, Health. It highlights
+     the page you are on.
+  3. TWO DATABASES, strictly separate. Maison uses DATABASE_URL.
+     InstantDM uses INBOUND_DATABASE_URL — its own PostgreSQL
+     database. The old behaviour that shared one database is removed
+     on purpose (sharing is what crashed servers). If InstantDM's
+     database is down, Maison keeps running and every InstantDM page
+     shows a clear message; when the database comes back, InstantDM
+     comes back by itself.
+  4. THE COPIER. When you create or edit a campaign (or its settings)
+     in Maison, its matching settings are copied into the linked
+     InstantDM campaign automatically — name, offer, tone, ideal
+     customer, booking link, facts, quiet hours. Your existing
+     campaigns are copied too (once, at startup, and any time you
+     press "Sync all now" on the InstantDM Campaigns page). The same
+     InstantDM campaign is updated every time — never a duplicate.
+     InstantDM keys, webhook secrets, the Instagram account ID and
+     connections are NEVER touched. A blank field never erases a
+     filled one. Anything you edited on the InstantDM side is left
+     alone and reported (with a "Copy over" button if you want it).
+     Two campaigns sharing a sender, or a sender that can't be
+     matched, is shown to you — nothing is guessed. The same page
+     tells you which details you still type in yourself.
+  5. CAMPAIGN TYPES THE AI UNDERSTANDS.
+     • Outbound + Inbound: we messaged first. When they reply, the AI
+       continues from OUR first message — it never greets them as if
+       they contacted us.
+     • Inbound: THEY contacted us. The AI treats it as their enquiry
+       and never implies we reached out.
+     • Outbound only: if a lead replies, InstantDM is NOT involved.
+       The thread is parked under InstantDM's own "human takeover"
+       state at the moment of the first send (the same switch as its
+       "Pause the AI" button), so the AI never answers. The reply
+       lands in MAISON's Inbox flagged for you, and you answer from
+       Instagram yourself.
+     • Every chat shows who started it: "We started this chat" or
+       "They contacted us". The two kinds never mix, even when one
+       sender serves both.
+  6. FOLLOW-UPS now lists only the leads you asked for: those rated
+     over 90, and those who replied to your first message and then
+     went quiet. It still shows who is due and when, and whether
+     InstantDM can still message them (they replied within 24 hours)
+     or you must send it yourself.
+  7. A real bug is fixed: every server restart used to silently turn
+     "Outbound only" campaigns into "Outbound + Inbound". No more.
+
+WHAT IS *NOT* IN THIS UPDATE
+  • The Maison Setter Chrome extension. Keep using v7.3.0 exactly as
+    it is. Nothing in it changes, and nothing you do here needs a new
+    extension zip.
+
+────────────────────────────────────────────────────────────────────
+ STEP 1 — BEFORE YOU TOUCH RAILWAY (2 minutes, once)
+────────────────────────────────────────────────────────────────────
+InstantDM needs its OWN PostgreSQL database. If you already set
+INBOUND_DATABASE_URL on Railway, skip to Step 2.
+
+ 1. In your Railway project, click "+ New" → "Database" → add a
+    PostgreSQL instance. This is InstantDM's database. Do NOT reuse
+    Maison's existing PostgreSQL for this.
+ 2. In the MAISON SERVER service (not the database), open
+    "Variables" and add:
+        INBOUND_DATABASE_URL = <the NEW database's public or internal
+                                connection URL, with ?sslmode=disable
+                                removed exactly like your DATABASE_URL
+                                was set. It must start with postgres://
+                                or postgresql://>
+ 3. Keep DATABASE_URL exactly as it is (that is Maison's own
+    database). Also keep ADMIN_PASSWORD, ANTHROPIC_API_KEY (or
+    GEMINI_API_KEY) and PUBLIC_URL as they are.
+ 4. Nothing else to create. When the server first boots on v6.5.0,
+    InstantDM builds its own tables inside ITS database by itself
+    (the engine auto-migrates on boot), and the copier copies your
+    existing campaigns once.
+
+IMPORTANT: InstantDM's data does NOT move to the new database by
+itself. If your old setup shared Maison's database (the pre-6.5
+default), the inbound tables live in that database's "inbound" schema.
+Copy them over once if you want to keep them:
+  a. In Railway, open the OLD (Maison) PostgreSQL → "Data" tab →
+     open a psql / query console, or use any SQL client.
+  b. Export these tables from the "inbound" schema: clients, contacts,
+     conversations, messages, comments, appointments, sales, saved_
+     replies, thread_events, send_queue, raw_events, jobs (the ones
+     that exist).
+  c. Import them into the NEW database (same table names, no schema
+     prefix). If you prefer to start InstantDM fresh, skip this — the
+     engine creates empty tables by itself.
+ If you never shared the database (you always had two), you have
+ nothing to move at all.
+
+────────────────────────────────────────────────────────────────────
+ STEP 2 — PUT THE NEW SERVER ON RAILWAY (GitHub)
+────────────────────────────────────────────────────────────────────
+Use the file: maison-one-server-v6.5.0.zip
+
+Option A — you already deploy from GitHub (recommended):
+ 1. Unzip maison-one-server-v6.5.0.zip on your computer. You get a
+    folder named maison-one-server/ with everything inside.
+ 2. Open your GitHub repository (the one your Railway service deploys
+    from) in your browser.
+ 3. Upload the files, keeping the same folder layout. These files are
+    NEW or CHANGED — make sure they all land in GitHub at exactly
+    these places (the zip already has them in the right folders, so
+    drag the zip's contents over the repo's root and let it replace):
+        package.json                      (changed)
+        package-lock.json                 (changed)
+        src/server.js                     (changed)
+        src/api.js                        (changed)
+        src/db.js                         (changed)
+        src/instantdm.js                  (changed)
+        src/inboundsync.js                 (NEW — the copier)
+        public/app.js                     (changed)
+        public/index.html                 (changed)
+        public/style.css                  (changed)
+        public/views9.js                  (changed, one redirect line)
+        public/views12.js                  (NEW — the InstantDM pages)
+        public/views11.js                  (DELETED — the old iframe
+                                           page; remove it from
+                                           GitHub too)
+        WHAT-CHANGED.md, UPDATE-GUIDE.txt, README.md (docs)
+    The inbound/ folder and the data/ folder are UNTOUCHED — do not
+    edit or re-upload them unless GitHub asks you to (identical
+    content, no changes).
+ 4. Commit the change ("Update to Maison One server v6.5.0").
+ 5. Railway notices the new commit and redeploys automatically. If it
+    does not, open the Maison service in Railway and press "Deploy".
+ 6. Wait for the deploy to finish (2-4 minutes), open your Railway
+    URL and sign in. You should see the InstantDM dropdown in the
+    left menu.
+
+Option B — you deploy the zip directly on Railway (no GitHub):
+ 1. In Railway, open the Maison service → "Settings" → scroll to
+    "Deploy from a CLI or upload" or use the service's "New Deploy".
+    If your plan has no upload option, use Option A once — it is the
+    supported path.
+
+What NOT to change on Railway:
+  • Variables: only ADD INBOUND_DATABASE_URL (Step 1). Leave
+    DATABASE_URL, ADMIN_PASSWORD, ANTHROPIC_API_KEY / GEMINI_API_KEY,
+    PUBLIC_URL and the volume mount (/data) untouched.
+  • InstantDM's webhook links keep working unchanged: same URLs, same
+    secrets. If you want to double-check, the links are shown on the
+    new InstantDM Campaigns page for each business ("Webhook links
+    for this business") — compare with what you pasted into the
+    InstantDM platform.
+
+────────────────────────────────────────────────────────────────────
+ STEP 3 — CHECK IT WORKED (5 minutes)
+────────────────────────────────────────────────────────────────────
+ 1. Left menu → InstantDM → opens the dropdown. Click each page once:
+    Follow-ups, Inbox, Pipeline, Campaigns, Comments, Analytics, AI
+    Studio, Ask AI, Settings, Safety Log, Health. All should be
+    Maison-styled with one scrollbar, and switch with your light/dark
+    setting.
+ 2. InstantDM → Campaigns → the copier card. Every Maison campaign
+    whose senders are linked shows "Copied" with a time. Warnings
+    (unlinked senders, two campaigns sharing one campaign) are listed
+    there with exact instructions.
+ 3. InstantDM → Inbox: every chat shows "We started this chat" or
+    "They contacted us".
+ 4. Send yourself a test DM from the Sender test page like always —
+    the first messages flow is unchanged.
+ 5. Railway logs: after boot you should see
+    "Maison One server v6.5.0 listening on <port>" and
+    "[instantdm] host up on 127.0.0.1:3210". If InstantDM's database
+    is missing you instead see a clear message naming
+    INBOUND_DATABASE_URL — fix Step 1 and redeploy.
+
+ROLLBACK (if anything looks wrong): in GitHub, revert the commit
+("Settings" → the commit → "Revert"), Railway redeploys the previous
+version. Nothing in the databases is destroyed by v6.5.0: it only
+ADDS one small table (inbound_campaign_map) to Maison's database and
+one column (ctype) to Maison's inbound_pending_sends table.
+
+────────────────────────────────────────────────────────────────────
+ INSTANTDM-PAGE-CHECKLIST — every old control and where it lives now
+────────────────────────────────────────────────────────────────────
+The vendored pages are still the source of truth for the engine; the
+new Maison pages call the same API. Old control → new home:
+
+LEFT MENU / GLOBAL
+  Sidebar page list ................ InstantDM dropdown (11 pages, opens/closes, highlights current)
+  Campaign picker ("Everything in
+    the pages is about this") ..... top bar of every InstantDM page ("Campaign")
+  Pause sending / Resume sending .. top bar button + Campaigns page per business + All-campaigns table
+  Stop everything / Resume ........ Campaigns page header buttons (with confirm)
+  Notifications bell + list ....... Maison's own bell + the "Needs you" data in Inbox/Comments counts
+  Light/dark toggle ............... Maison's Display settings (applies to every page)
+  Log out ........................ Maison's Sign out
+  Quick search (Ctrl+K) ........... Maison's global search bar (top)
+  Home "This campaign" metrics ... Campaigns page (per-business) + Comments page metrics row
+  Home "All campaigns" table ..... Campaigns page → "All campaigns at a glance"
+  Home "Needs you" list .......... Inbox (the needs-you conversations carry a red "Needs you" tag) +
+                                  Comments → "Held for review"/"Flagged" counts
+  Send-hold / breaker banner ..... Campaigns page status badges + Safety Log
+
+INBOX
+  Conversation list + name filter . Inbox left column ("Find a lead")
+  Search all messages (dialog) .... Inbox → "Search all messages" button
+  Chat bubbles (day separators) .. Inbox centre column
+  "Where they stand", "How interested they seem", "How they found us",
+    Call status, Next follow-up, Booking link sent, DM'd from comment,
+    AI state ..................... Inbox right column → "Lead details"
+  Tags (add/remove) .............. Inbox right column → "Tags"
+  "Why this score" signals ....... Inbox right column → under tags
+  Handoff draft + Copy ........... Inbox right column → "Suggested reply (from the AI)"
+  Thread mode select + Apply ...... Inbox right column → "Switches for this thread"
+  Call status select + Apply ...... same card
+  "Pause the AI — take over myself"
+    / "Hand back to the AI" ....... same card
+  Milestones ("What has happened so far") ... same column, its own card
+  Ask about this lead ............ bottom of the right column
+  NEW: "Who started it" row ....... every Lead details card (ours/theirs, never mixed)
+
+PIPELINE
+  5 columns (New, Talking, Qualified, Booked, Lost) ... Pipeline page (same kanban, Maison style)
+  Lead cards + click-to-open ..... same, opens the same detail panel in a drawer
+
+CAMPAIGNS (businesses)
+  Your businesses chips + Add a business ........ Campaigns page
+  Business form: name, timezone, tone, offer,
+    ideal customer, business summary, booking link,
+    InstantDM API key, Instagram account ID ..... Campaigns page → Add/Edit business
+    (empty key box on edit = keep the stored key, same as before)
+  Facts, Not-a-fit list, Questions to ask,
+    "Things it must never say" ................ same form
+  Create → webhook link card with Copy buttons  same flow, plus the same card on edit
+  Edit → webhook links + copy buttons .......... same page, under the form
+  NEW: The copier card ........................ Maison campaigns → InstantDM sync status,
+    Sync / Sync all now / Copy over buttons, warnings, "you still type these in yourself",
+    "never copied on purpose"
+
+COMMENTS
+  Metrics row (6 cards) .............. Comments page top
+  Opportunities created table ....... Comments page
+  Held for review + Send them a DM /
+    Skip ............................ Comments page
+  All comments, ranked (status filter,
+    sort newest/best) ............... Comments page
+  Comment-to-DM rules form (mode,
+    score bar, below-bar action, per-day cap,
+    gap minutes, human-pause hours) .. Comments page bottom
+
+ANALYTICS
+  7/14/30-day switch ................. Analytics page
+  Export CSV ......................... Analytics page button
+  5 metric cards ..................... Analytics page
+  DMs sent vs replies chart .......... Analytics page (bar chart)
+  Funnel table ....................... Analytics page
+  Sending calendar ................... Analytics page
+
+AI STUDIO
+  "What the AI reads on every message"
+    form (9 fields + Save) ........... AI Studio page
+  Saved replies (list, Copy, Delete,
+    Add) ............................. AI Studio page
+  Describe-it box (Show me the changes,
+    Apply / Discard) ................. AI Studio page
+  Test chat (send as lead, clear,
+    sandbox notes) ................... AI Studio page
+
+ASK AI
+  Question box + Ask ................. Ask AI page
+  Suggested questions ................ chips under the box
+  Answer + sources (open a chat) ..... in the answer card
+  Proposals (mode change, take over,
+    hand back, comment rules) with
+    Confirm / Dismiss ................. under the answer
+  "No AI model configured" note ....... same
+
+SETTINGS
+  Quiet hours + Away hours (toggles,
+    from/to selects, away message) .... Settings page
+  Safe Lock (breaker toggle, 4 limits,
+    Save, Clear a tripped breaker) ..... Settings page
+  Objection playbook (add/remove/save) . Settings page
+  FAQ trainer (list + Pin answer) ....... Settings page
+  Export CSV (leads, conversations,
+    comments, analytics) ............... Settings page
+
+SAFETY LOG
+  Brakes & breaker card ............... Safety Log page
+  Blocked & held sends table .......... Safety Log page
+
+HEALTH
+  Database / Worker / AI usage (bar) /
+    Queues / Brakes / Recent errors
+    (with raw payload) ............... Health page
+  "What every setting means" glossary . Health page (word for word)
+
+FOLLOW-UPS (this replaces the old tab inside the window)
+  Who is due and when, step n of m,
+    score, why they are listed, and
+    "InstantDM can message them (24h
+    window)" vs "Send it yourself" .... Follow-ups page
+
+════════════════════════════════════════════════════════════════════
